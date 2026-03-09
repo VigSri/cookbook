@@ -21,6 +21,17 @@ from training.utils.config import InfraConfig, DeployConfig
 logger = logging.getLogger(__name__)
 
 
+def _pinned_training_shape_ref(profile: TrainingShapeProfile) -> str:
+    """Return the exact training-shape reference to send to the SDK.
+
+    The SDK field is named ``training_shape`` but accepts either an unversioned
+    training-shape resource or a versioned resource. Cookbook intentionally
+    pins the resolved version to avoid drifting to a newer validated version
+    between profile resolution and trainer launch.
+    """
+    return profile.training_shape_version
+
+
 def create_trainer_job(
     rlor_mgr: TrainerJobManager,
     *,
@@ -41,8 +52,9 @@ def create_trainer_job(
     """Create a new RLOR trainer job (or reuse *job_id*).
 
     When *profile* is provided, the resolved shape is applied to the SDK
-    config and also sent as ``trainingShape`` so the backend can validate
-    against the same profile it will launch.
+    config and the exact pinned training-shape reference is also sent as
+    ``trainingShape`` so the backend validates against the same profile it
+    will launch.
 
     When *base_url_override* is provided alongside *job_id*, skip health
     polling and return an endpoint pointing at that URL directly.
@@ -79,8 +91,9 @@ def create_trainer_job(
     )
 
     if profile is not None:
+        pinned_training_shape_ref = _pinned_training_shape_ref(profile)
         config.apply_shape(profile)
-        config.training_shape = profile.training_shape_version
+        config.training_shape = pinned_training_shape_ref
 
     logger.info(
         "Creating trainer job '%s' (forward_only=%s)...",

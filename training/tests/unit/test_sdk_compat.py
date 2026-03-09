@@ -27,7 +27,7 @@ def test_to_deployment_config_includes_extra_values():
     assert deployment_config.extra_values == {"priorityClass": "deployment"}
 
 
-def test_create_trainer_job_sets_training_shape_and_shape_fields():
+def test_create_trainer_job_sets_pinned_training_shape_ref_and_shape_fields():
     captured: dict[str, object] = {}
 
     class FakeRlorMgr:
