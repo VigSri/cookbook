@@ -129,7 +129,9 @@ class Config:
     infra: InfraConfig = field(default_factory=InfraConfig)
     deployment: DeployConfig = field(default_factory=DeployConfig)
     hotload: HotloadConfig = field(default_factory=HotloadConfig)
-    wandb: WandBConfig = field(default_factory=lambda: WandBConfig(project="grpo-tinker"))
+    wandb: WandBConfig = field(
+        default_factory=lambda: WandBConfig(project="grpo-tinker")
+    )
     resume: ResumeConfig = field(default_factory=ResumeConfig)
 
 
@@ -174,7 +176,9 @@ def should_accept(pg: PromptGroup) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def _dump_trajectory(trajectory_dir: str, step: int, prompt_groups: list[PromptGroup]) -> None:
+def _dump_trajectory(
+    trajectory_dir: str, step: int, prompt_groups: list[PromptGroup]
+) -> None:
     """Write per-step trajectory JSONL: one line per individual completion."""
     os.makedirs(trajectory_dir, exist_ok=True)
     path = os.path.join(trajectory_dir, f"step_{step:04d}.jsonl")
@@ -189,15 +193,31 @@ def _dump_trajectory(trajectory_dir: str, step: int, prompt_groups: list[PromptG
                     "completion_index": comp_idx,
                     "prompt": pg.prompt,
                     "completion": comp_text,
-                    "reward": pg.rewards[comp_idx] if comp_idx < len(pg.rewards) else None,
-                    "advantage": pg.advantages[comp_idx] if comp_idx < len(pg.advantages) else None,
-                    "completion_len": pg.completion_lens[comp_idx] if comp_idx < len(pg.completion_lens) else None,
-                    "truncated": pg.truncated[comp_idx] if comp_idx < len(pg.truncated) else None,
-                    "ground_truth": pg.row_meta.get("ground_truth") if pg.row_meta else None,
+                    "reward": pg.rewards[comp_idx]
+                    if comp_idx < len(pg.rewards)
+                    else None,
+                    "advantage": pg.advantages[comp_idx]
+                    if comp_idx < len(pg.advantages)
+                    else None,
+                    "completion_len": pg.completion_lens[comp_idx]
+                    if comp_idx < len(pg.completion_lens)
+                    else None,
+                    "truncated": pg.truncated[comp_idx]
+                    if comp_idx < len(pg.truncated)
+                    else None,
+                    "ground_truth": pg.row_meta.get("ground_truth")
+                    if pg.row_meta
+                    else None,
                 }
                 f.write(json.dumps(record, ensure_ascii=False) + "\n")
                 n_records += 1
-    logger.info("[step %d] Saved trajectory to %s (%d completions from %d groups)", step, path, n_records, len(prompt_groups))
+    logger.info(
+        "[step %d] Saved trajectory to %s (%d completions from %d groups)",
+        step,
+        path,
+        n_records,
+        len(prompt_groups),
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -222,7 +242,9 @@ def main(
     signal.signal(signal.SIGTERM, _signal_handler)
     signal.signal(signal.SIGINT, _signal_handler)
 
-    validate_config(cfg.base_model, cfg.dataset, cfg.hotload, cfg.deployment, cfg.infra, cfg.resume)
+    validate_config(
+        cfg.base_model, cfg.dataset, cfg.hotload, cfg.deployment, cfg.infra, cfg.resume
+    )
     completions_per_prompt = cfg.completions_per_prompt
     prompt_groups_per_step = cfg.prompt_groups_per_step
     if not cfg.deployment.tokenizer_model:
@@ -247,9 +269,13 @@ def main(
     base_url = os.environ.get("FIREWORKS_BASE_URL", "https://api.fireworks.ai")
 
     if rlor_mgr is None:
-        rlor_mgr = TrainerJobManager(api_key=api_key, account_id=account, base_url=base_url)
+        rlor_mgr = TrainerJobManager(
+            api_key=api_key, account_id=account, base_url=base_url
+        )
     if deploy_mgr is None:
-        deploy_mgr = DeploymentManager(api_key=api_key, account_id=account, base_url=base_url)
+        deploy_mgr = DeploymentManager(
+            api_key=api_key, account_id=account, base_url=base_url
+        )
 
     # -- Resolve training shapes -----------------------------------------------
 
@@ -260,7 +286,9 @@ def main(
     profile = None
     if cfg.infra.training_shape_id:
         profile = rlor_mgr.resolve_training_profile(cfg.infra.training_shape_id)
-        dep_shape = getattr(profile, "deployment_shape", None) or getattr(profile, "deployment_shape_version", None)
+        dep_shape = getattr(profile, "deployment_shape", None) or getattr(
+            profile, "deployment_shape_version", None
+        )
         if dep_shape and not cfg.deployment.deployment_shape:
             cfg.deployment.deployment_shape = dep_shape
 
@@ -283,17 +311,22 @@ def main(
 
     ref_profile = profile
     if use_reference and cfg.infra.ref_training_shape_id:
-        logger.info("Using separate ref training shape: %s", cfg.infra.ref_training_shape_id)
+        logger.info(
+            "Using separate ref training shape: %s", cfg.infra.ref_training_shape_id
+        )
         ref_profile = rlor_mgr.resolve_training_profile(cfg.infra.ref_training_shape_id)
 
     import time as _time
+
     _infra_start = _time.time()
 
     policy_job_id: str | None = None
     reference_job_id: str | None = None
 
     try:
-        dep_info = setup_deployment(deploy_mgr, cfg.deployment, cfg.base_model, cfg.infra)
+        dep_info = setup_deployment(
+            deploy_mgr, cfg.deployment, cfg.base_model, cfg.infra
+        )
 
         logger.info(
             "Training: prompt_groups_per_step=%d | completions_per_prompt=%d",
@@ -304,9 +337,13 @@ def main(
         if use_reference:
             with ThreadPoolExecutor(max_workers=2) as pool:
                 pol_fut = pool.submit(
-                    create_trainer_job, rlor_mgr,
-                    base_model=cfg.base_model, infra=cfg.infra, profile=profile,
-                    lora_rank=cfg.lora_rank, max_seq_len=cfg.max_seq_len,
+                    create_trainer_job,
+                    rlor_mgr,
+                    base_model=cfg.base_model,
+                    infra=cfg.infra,
+                    profile=profile,
+                    lora_rank=cfg.lora_rank,
+                    max_seq_len=cfg.max_seq_len,
                     learning_rate=cfg.learning_rate,
                     display_name="grpo-policy",
                     hot_load_deployment_id=cfg.deployment.deployment_id,
@@ -314,11 +351,16 @@ def main(
                     base_url_override=cfg.policy_base_url,
                 )
                 ref_fut = pool.submit(
-                    create_trainer_job, rlor_mgr,
-                    base_model=cfg.base_model, infra=cfg.infra, profile=ref_profile,
-                    lora_rank=cfg.lora_rank, max_seq_len=cfg.max_seq_len,
+                    create_trainer_job,
+                    rlor_mgr,
+                    base_model=cfg.base_model,
+                    infra=cfg.infra,
+                    profile=ref_profile,
+                    lora_rank=cfg.lora_rank,
+                    max_seq_len=cfg.max_seq_len,
                     learning_rate=cfg.learning_rate,
-                    display_name="grpo-reference", forward_only=True,
+                    display_name="grpo-reference",
+                    forward_only=True,
                     job_id=cfg.reference_job_id,
                     base_url_override=cfg.reference_base_url,
                 )
@@ -329,8 +371,11 @@ def main(
         else:
             policy_ep = create_trainer_job(
                 rlor_mgr,
-                base_model=cfg.base_model, infra=cfg.infra, profile=profile,
-                lora_rank=cfg.lora_rank, max_seq_len=cfg.max_seq_len,
+                base_model=cfg.base_model,
+                infra=cfg.infra,
+                profile=profile,
+                lora_rank=cfg.lora_rank,
+                max_seq_len=cfg.max_seq_len,
                 learning_rate=cfg.learning_rate,
                 display_name="grpo-policy",
                 hot_load_deployment_id=cfg.deployment.deployment_id,
@@ -341,28 +386,43 @@ def main(
             reference_ep = None
 
         policy = ReconnectableClient(
-            rlor_mgr, policy_ep.job_id, cfg.base_model, cfg.lora_rank,
+            rlor_mgr,
+            policy_ep.job_id,
+            cfg.base_model,
+            cfg.lora_rank,
+            fw_api_key=api_key,
             endpoint=policy_ep if cfg.policy_base_url else None,
         )
         reference = (
             ReconnectableClient(
-                rlor_mgr, reference_ep.job_id, cfg.base_model, cfg.lora_rank,
+                rlor_mgr,
+                reference_ep.job_id,
+                cfg.base_model,
+                cfg.lora_rank,
+                fw_api_key=api_key,
                 endpoint=reference_ep if cfg.reference_base_url else None,
             )
-            if reference_ep else None
+            if reference_ep
+            else None
         )
 
         import transformers
 
         inference_model = dep_info.inference_model if dep_info else cfg.base_model
-        tokenizer = transformers.AutoTokenizer.from_pretrained(cfg.deployment.tokenizer_model, trust_remote_code=True)
+        tokenizer = transformers.AutoTokenizer.from_pretrained(
+            cfg.deployment.tokenizer_model, trust_remote_code=True
+        )
         sampler = DeploymentSampler(
             inference_url=deploy_mgr.inference_url,
-            model=inference_model, api_key=api_key, tokenizer=tokenizer,
+            model=inference_model,
+            api_key=api_key,
+            tokenizer=tokenizer,
         )
         weight_syncer = WeightSyncer(
-            policy_client=policy.inner, deploy_mgr=deploy_mgr,
-            deployment_id=cfg.deployment.deployment_id, base_model=cfg.base_model,
+            policy_client=policy.inner,
+            deploy_mgr=deploy_mgr,
+            deployment_id=cfg.deployment.deployment_id,
+            base_model=cfg.base_model,
             hotload_timeout=cfg.hotload.hot_load_timeout,
             first_checkpoint_type=cfg.hotload.first_checkpoint_type,
             dcp_timeout=cfg.hotload.dcp_timeout,
@@ -387,14 +447,17 @@ def main(
         dataset = load_jsonl_dataset(cfg.dataset, cfg.max_rows)
         adam_params = tinker.AdamParams(learning_rate=cfg.learning_rate, **DEFAULT_ADAM)
         loss_builder = build_loss_fn(
-            policy_loss=cfg.policy_loss, kl_beta=cfg.kl_beta,
-            dapo_config=cfg.dapo, gspo_config=cfg.gspo,
+            policy_loss=cfg.policy_loss,
+            kl_beta=cfg.kl_beta,
+            dapo_config=cfg.dapo,
+            gspo_config=cfg.gspo,
             cispo_config=cfg.cispo,
             is_config=cfg.is_correction,
         )
 
         sample_kwargs: dict = dict(
-            max_tokens=cfg.max_completion_tokens, temperature=cfg.temperature,
+            max_tokens=cfg.max_completion_tokens,
+            temperature=cfg.temperature,
             max_seq_len=cfg.max_seq_len,
             http_timeout=cfg.deployment.sample_timeout,
         )
@@ -443,14 +506,20 @@ def main(
                 rm = None
                 if cfg.router_replay:
                     rm = build_r3_routing_matrices(
-                        s.routing_matrices, s.prompt_len, model_input_len,
+                        s.routing_matrices,
+                        s.prompt_len,
+                        model_input_len,
                         completion_only=cfg.router_replay_completion_only,
                     )
 
                 policy_datum = tinker.Datum(
-                    model_input=tinker.ModelInput.from_ints(tokens[:-1], routing_matrices=rm),
+                    model_input=tinker.ModelInput.from_ints(
+                        tokens[:-1], routing_matrices=rm
+                    ),
                     loss_fn_inputs={
-                        "target_tokens": tinker.TensorData(data=tokens[1:], dtype="int64", shape=[model_input_len]),
+                        "target_tokens": tinker.TensorData(
+                            data=tokens[1:], dtype="int64", shape=[model_input_len]
+                        ),
                     },
                 )
                 policy_data.append(policy_datum)
@@ -459,7 +528,9 @@ def main(
                     reference_datum = tinker.Datum(
                         model_input=tinker.ModelInput.from_ints(tokens[:-1]),
                         loss_fn_inputs={
-                            "target_tokens": tinker.TensorData(data=tokens[1:], dtype="int64", shape=[model_input_len]),
+                            "target_tokens": tinker.TensorData(
+                                data=tokens[1:], dtype="int64", shape=[model_input_len]
+                            ),
                         },
                     )
                     reference_data.append(reference_datum)
@@ -474,7 +545,9 @@ def main(
                 response_start = max(0, prompt_len - 1)
                 echoed = getattr(s, "logprobs_echoed", False)
                 aligned = (
-                    list(s.inference_logprobs) if echoed else [0.0] * response_start + list(s.inference_logprobs)
+                    list(s.inference_logprobs)
+                    if echoed
+                    else [0.0] * response_start + list(s.inference_logprobs)
                 )
                 inf_logprobs_aligned.append(aligned)
 
@@ -485,13 +558,20 @@ def main(
             trunc = [s.finish_reason == "length" for s in sampled]
 
             return PromptGroup(
-                data=policy_data, ref_data=reference_data,
-                advantages=adv_filtered, ref_logprobs=[],
-                prompt_len=prompt_len, rewards=rewards, inf_logprobs=inf_logprobs_aligned,
-                completion_lens=comp_lens, truncated=trunc,
+                data=policy_data,
+                ref_data=reference_data,
+                advantages=adv_filtered,
+                ref_logprobs=[],
+                prompt_len=prompt_len,
+                rewards=rewards,
+                inf_logprobs=inf_logprobs_aligned,
+                completion_lens=comp_lens,
+                truncated=trunc,
                 prompt=input_messages if cfg.trajectory_dir else None,
                 completions=[s.text for s in sampled] if cfg.trajectory_dir else None,
-                row_meta={"ground_truth": row.get("ground_truth", "")} if cfg.trajectory_dir else None,
+                row_meta={"ground_truth": row.get("ground_truth", "")}
+                if cfg.trajectory_dir
+                else None,
             )
 
         # -- Training callbacks ----------------------------------------------------
@@ -516,16 +596,21 @@ def main(
                 raise ValueError("fwd_bwd_one requires at least one prompt group")
             import time as _t
 
-            data, adv, ref_lp, prompt_lens, inf_lp = combine_prompt_groups(prompt_groups)
+            data, adv, ref_lp, prompt_lens, inf_lp = combine_prompt_groups(
+                prompt_groups
+            )
 
             t0 = _t.time()
             prox_fwd = policy.forward(data, "cross_entropy")
-            prox_lp = [prox_fwd.loss_fn_outputs[i]["logprobs"].data for i in range(len(data))]
+            prox_lp = [
+                prox_fwd.loss_fn_outputs[i]["logprobs"].data for i in range(len(data))
+            ]
             logger.info("prox_forward: done (%.1fs)", _t.time() - t0)
 
             t0 = _t.time()
             fwd_bwd_result = policy.forward_backward_custom(
-                data, loss_builder(adv, ref_lp, prompt_lens, inf_lp, prox_lp),
+                data,
+                loss_builder(adv, ref_lp, prompt_lens, inf_lp, prox_lp),
             )
             logger.info("fwd_bwd: done (%.1fs)", _t.time() - t0)
             return fwd_bwd_result
@@ -545,13 +630,19 @@ def main(
             step += 1
             logger.info("[step %d] optim_step: done (%.1fs)", step, _t.time() - t0)
 
-            if cfg.hotload.hot_load_interval > 0 and step % cfg.hotload.hot_load_interval == 0:
+            if (
+                cfg.hotload.hot_load_interval > 0
+                and step % cfg.hotload.hot_load_interval == 0
+            ):
                 logger.info("[step %d] hotload: saving + loading...", step)
                 t0 = _t.time()
                 with timer("weight_sync"):
                     weight_syncer.save_and_hotload(f"step-{step}")
                 logger.info("[step %d] hotload: done (%.1fs)", step, _t.time() - t0)
-            if cfg.hotload.dcp_save_interval > 0 and step % cfg.hotload.dcp_save_interval == 0:
+            if (
+                cfg.hotload.dcp_save_interval > 0
+                and step % cfg.hotload.dcp_save_interval == 0
+            ):
                 logger.info("[step %d] dcp_save...", step)
                 t0 = _t.time()
                 with timer("dcp_save"):
@@ -574,7 +665,10 @@ def main(
             avg_kl = metrics.get("train/mean_kl", 0.0)
             logger.info(
                 "Step %d | Reward: %.3f | Acc: %.1f%% | KL: %.4f",
-                step, avg_reward, avg_acc * 100, avg_kl,
+                step,
+                avg_reward,
+                avg_acc * 100,
+                avg_kl,
             )
             log_metrics_json(step, reward=avg_reward, accuracy=avg_acc, kl=avg_kl)
             wandb_log(metrics, step)
@@ -598,22 +692,26 @@ def main(
 
         all_rows = dataset * cfg.epochs
 
-        global_step = asyncio.run(run_rl_loop(
-            sample_fns=(sample_one_prompt(row) for row in all_rows),
-            minibatch_fns=train_fns,
-            prompt_groups_per_step=prompt_groups_per_step,
-            max_concurrent=cfg.max_concurrent,
-            dynamic_filter_fn=should_accept,
-            global_step=step_offset,
-            metrics_callback=_loop_metrics_callback,
-            completions_per_prompt=completions_per_prompt,
-        ))
+        global_step = asyncio.run(
+            run_rl_loop(
+                sample_fns=(sample_one_prompt(row) for row in all_rows),
+                minibatch_fns=train_fns,
+                prompt_groups_per_step=prompt_groups_per_step,
+                max_concurrent=cfg.max_concurrent,
+                dynamic_filter_fn=should_accept,
+                global_step=step_offset,
+                metrics_callback=_loop_metrics_callback,
+                completions_per_prompt=completions_per_prompt,
+            )
+        )
 
         # -- Final checkpoint ----------------------------------------------------
 
         if global_step > step_offset:
             try:
-                policy.save_state(f"step-{global_step}", timeout=cfg.hotload.dcp_timeout)
+                policy.save_state(
+                    f"step-{global_step}", timeout=cfg.hotload.dcp_timeout
+                )
             except Exception as e:
                 logger.warning("Failed to save final checkpoint: %s", e)
 
@@ -628,24 +726,43 @@ def main(
         if cleanup_on_exit:
             if policy_job_id and not cfg.policy_job_id:
                 try:
-                    logger.info("Cleanup: deleting policy trainer job %s", policy_job_id)
+                    logger.info(
+                        "Cleanup: deleting policy trainer job %s", policy_job_id
+                    )
                     rlor_mgr.delete(policy_job_id)
                 except Exception as e:
-                    logger.warning("Cleanup: failed to delete policy job %s: %s", policy_job_id, e)
+                    logger.warning(
+                        "Cleanup: failed to delete policy job %s: %s", policy_job_id, e
+                    )
             if reference_job_id and not cfg.reference_job_id:
                 try:
-                    logger.info("Cleanup: deleting reference trainer job %s", reference_job_id)
+                    logger.info(
+                        "Cleanup: deleting reference trainer job %s", reference_job_id
+                    )
                     rlor_mgr.delete(reference_job_id)
                 except Exception as e:
-                    logger.warning("Cleanup: failed to delete reference job %s: %s", reference_job_id, e)
+                    logger.warning(
+                        "Cleanup: failed to delete reference job %s: %s",
+                        reference_job_id,
+                        e,
+                    )
             if cfg.deployment.deployment_id:
                 try:
-                    logger.info("Cleanup: scaling deployment to zero %s", cfg.deployment.deployment_id)
+                    logger.info(
+                        "Cleanup: scaling deployment to zero %s",
+                        cfg.deployment.deployment_id,
+                    )
                     deploy_mgr.scale_to_zero(cfg.deployment.deployment_id)
                 except Exception as e:
-                    logger.warning("Cleanup: failed to scale deployment %s: %s", cfg.deployment.deployment_id, e)
+                    logger.warning(
+                        "Cleanup: failed to scale deployment %s: %s",
+                        cfg.deployment.deployment_id,
+                        e,
+                    )
 
 
 if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s"
+    )
     main(Config())

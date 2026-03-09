@@ -82,7 +82,7 @@ class DeployConfig:
         accel = None if self.deployment_shape else self.deployment_accelerator_type
         if not accel and not self.deployment_shape:
             accel = infra.accelerator_type
-        kwargs: dict = dict(
+        return DeploymentConfig(
             deployment_id=self.deployment_id,
             base_model=base_model,
             deployment_shape=self.deployment_shape,
@@ -93,12 +93,9 @@ class DeployConfig:
             min_replica_count=1,
             max_replica_count=1,
             accelerator_type=accel,
+            disable_speculative_decoding=self.disable_speculative_decoding,
             extra_values=self.extra_values,
         )
-        import inspect
-        if "disable_speculative_decoding" in inspect.signature(DeploymentConfig).parameters:
-            kwargs["disable_speculative_decoding"] = self.disable_speculative_decoding
-        return DeploymentConfig(**kwargs)
 
 
 @dataclass
