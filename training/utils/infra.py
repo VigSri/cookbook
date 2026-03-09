@@ -24,10 +24,10 @@ logger = logging.getLogger(__name__)
 def _pinned_training_shape_ref(profile: TrainingShapeProfile) -> str:
     """Return the exact training-shape reference to send to the SDK.
 
-    The SDK field is named ``training_shape`` but accepts either an unversioned
-    training-shape resource or a versioned resource. Cookbook intentionally
-    pins the resolved version to avoid drifting to a newer validated version
-    between profile resolution and trainer launch.
+    The SDK field is named ``training_shape_ref`` and accepts either an
+    unversioned training-shape resource or a versioned resource. Cookbook
+    intentionally pins the resolved version to avoid drifting to a newer
+    validated version between profile resolution and trainer launch.
     """
     return profile.training_shape_version
 
@@ -93,7 +93,7 @@ def create_trainer_job(
     if profile is not None:
         pinned_training_shape_ref = _pinned_training_shape_ref(profile)
         config.apply_shape(profile)
-        config.training_shape = pinned_training_shape_ref
+        config.training_shape_ref = pinned_training_shape_ref
 
     logger.info(
         "Creating trainer job '%s' (forward_only=%s)...",
